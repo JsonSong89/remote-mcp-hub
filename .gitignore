@@ -1,0 +1,23 @@
+# Binaries and build output
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+rmcp-agent
+rmcp-server
+
+# Local config files that may contain secrets or UUIDs
+rmcp-agent.toml
+*.local.toml
+
+# Go test & coverage
+*.test
+*.out
+coverage.html
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

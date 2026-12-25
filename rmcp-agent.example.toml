@@ -1,0 +1,54 @@
+# rmcp-agent 配置文件示例
+# 将本文件复制为 rmcp-agent.toml 并放在 rmcp-agent(.exe) 同级目录下，启动时会自动加载。
+# 优先级：命令行参数 > 环境变量 (RMCP_*) > TOML 配置文件 > 内置默认值
+
+# 必填：服务端地址（支持 https:// / http:// / wss:// / ws://，自动补全 /ws/agent）
+server = "https://mcp.example.com"
+
+# 可选：展示在 Web 界面的用户名（省略则使用当前操作系统用户名）
+user = "administrator"
+
+# 可选：展示在 Web 界面的自定义名称（省略则 Web 界面仅显示 UUID 后 4 位，如 ****9f2a）
+name = "WinServer-Prod"
+
+# 可选：固定临时认证 UUID（省略则每次启动自动生成加密随机 UUID v4）
+# uuid = "550e8400-e29b-41d4-a716-446655440000"
+
+# 可选：若服务端启用了 -secret，则此处填写一致的接入密钥
+# secret = "your-shared-secret"
+
+# 启用的能力模块：
+# - sysinfo : 系统与环境探测信息 (get_system_info)
+# - shell   : 无状态单次命令/脚本执行 (exec_command)
+# - session : 轻量持久化管道会话 (shell_start / shell_exec / shell_list / shell_close)
+# - fs      : 纯 Go 文件读写、精确替换、目录浏览与正则搜索 (read_file / write_file / edit_file / list_dir / grep_files)
+caps = ["sysinfo", "shell", "session", "fs"]
+
+# 可选：全局只读模式（开启后仅上报只读工具，禁止命令执行与文件写入）
+readonly = false
+
+# 可选：限制允许暴露的 Shell 白名单（省略则自动探测本机全部可用 Shell）
+# Windows 支持：pwsh, powershell, gitbash, cmd
+# Linux/macOS 支持：bash, zsh, sh, pwsh
+# shells = ["pwsh", "powershell", "gitbash", "cmd"]
+
+# 可选：覆盖自动选择的默认 Shell
+# default_shell = "powershell"
+
+# 可选：限制 fs 工具只能访问该目录树，并作为默认工作目录
+# root = "D:\\workspace"
+
+# 会话与输出上限
+max_sessions = 8
+max_output_kb = 128
+
+# TLS 配置（老旧 WinServer 若根证书库过旧，可指定自定义 CA PEM 或开启 insecure）
+# ca_cert = "C:\\certs\\ca.pem"
+insecure = false
+
+# 跨公网高延迟网络调优（单位：秒）
+reconnect = true
+handshake_timeout_sec = 20
+ping_interval_sec = 25
+pong_timeout_sec = 90
+write_timeout_sec = 15

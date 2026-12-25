@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>remote-mcp-hub · 在线控制台</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #12192d;
+      --surface-2: #18223d;
+      --border: #253356;
+      --text: #e6ecf8;
+      --muted: #8ea0c2;
+      --accent: #4f8cff;
+      --accent-soft: rgba(79, 140, 255, 0.14);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top right, #162244 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 12px var(--green);
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0;
+      font-weight: 650;
+      letter-spacing: 0.2px;
+    }
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .pill.online {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: #86efac;
+    }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover {
+      border-color: var(--accent);
+      background: rgba(79, 140, 255, 0.16);
+    }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .notice {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      color: #fde68a;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 13px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .card {
+      background: rgba(18, 25, 45, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+      backdrop-filter: blur(8px);
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 0;
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 11px 10px;
+      border-bottom: 1px solid rgba(37, 51, 86, 0.65);
+      vertical-align: middle;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    .mono { font-family: var(--mono); }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: var(--mono);
+      margin: 2px 4px 2px 0;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+    .badge.default-shell {
+      background: var(--accent-soft);
+      border-color: rgba(79, 140, 255, 0.45);
+      color: #93c5fd;
+    }
+    .badge.masked {
+      background: rgba(148, 163, 184, 0.14);
+      border-color: rgba(148, 163, 184, 0.3);
+      color: #cbd5e1;
+    }
+    .badge.ro {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+    }
+    .empty {
+      text-align: center;
+      padding: 36px 12px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .local-uuid-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    .local-uuid-bar input {
+      flex: 1;
+      min-width: 240px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .local-uuid-bar input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .code-box {
+      position: relative;
+      background: #070b16;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+    }
+    pre {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #dbeafe;
+      white-space: pre;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(24, 34, 61, 0.9);
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>remote-mcp-hub</h1>
+          <div class="subtitle">C/S 反向 MCP 能力中继 · 临时远程控制台接管</div>
+        </div>
+      </div>
+      <div class="controls">
+        <span class="pill online" id="online-pill">在线节点: 0</span>
+        <button id="toggle-auto" class="active" type="button">自动刷新: 开 (5s)</button>
+        <button id="refresh-btn" type="button">立即刷新</button>
+      </div>
+    </header>
+
+    <div class="notice">
+      <span>🔒</span>
+      <div>
+        <strong>零 UUID 泄露保护：</strong>本页面可安全暴露于公网，仅展示在线连接状态与已上报的环境能力，<strong>永不展示或传输完整 UUID</strong>。未指定 <code>-name</code> 的节点仅显示 UUID 后 4 位（如 <code>****9f2a</code>），请直接从远程客户端终端获取完整 UUID。
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">当前在线客户端</h2>
+        <span class="muted" id="last-updated">等待加载...</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>显示名称</th>
+              <th>用户</th>
+              <th>系统 / 架构</th>
+              <th>可用 Shell</th>
+              <th>能力 / 工具数</th>
+              <th>持久会话</th>
+              <th>已连接时长</th>
+            </tr>
+          </thead>
+          <tbody id="clients-tbody">
+            <tr><td colspan="7" class="empty">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">MCP 客户端连接配置示例</h2>
+        <span class="muted" id="server-url-label"></span>
+      </div>
+
+      <div class="local-uuid-bar">
+        <span>本地预览填充（仅浏览器内存生效，不发送至服务端）：</span>
+        <input id="local-uuid" type="text" placeholder="可选：粘贴客户端终端输出的 UUID 以生成可直接复制的配置" autocomplete="off" spellcheck="false">
+        <button id="clear-uuid" type="button">清空</button>
+      </div>
+
+      <div class="tabs" id="config-tabs">
+        <button type="button" class="active" data-tab="http-header">Streamable HTTP（Header 认证 · 推荐）</button>
+        <button type="button" data-tab="http-path">Streamable HTTP（路径认证）</button>
+        <button type="button" data-tab="sse-path">Legacy SSE（路径认证）</button>
+        <button type="button" data-tab="agent-start">客户端启动示例（CLI / TOML）</button>
+      </div>
+
+      <div class="code-box">
+        <button class="copy-btn" id="copy-btn" type="button">复制</button>
+        <pre id="config-code"></pre>
+      </div>
+    </section>
+
+    <footer id="footer-info">remote-mcp-hub</footer>
+  </div>
+
+  <script>
+    (function () {
+      let serverUrl = window.location.origin;
+      let activeTab = "http-header";
+      let autoRefresh = true;
+      let timerId = null;
+
+      const tbody = document.getElementById("clients-tbody");
+      const onlinePill = document.getElementById("online-pill");
+      const lastUpdated = document.getElementById("last-updated");
+      const serverUrlLabel = document.getElementById("server-url-label");
+      const configCode = document.getElementById("config-code");
+      const localUuidInput = document.getElementById("local-uuid");
+      const footerInfo = document.getElementById("footer-info");
+
+      function escapeHtml(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatDuration(isoStr) {
+        const ms = Date.now() - new Date(isoStr).getTime();
+        if (!isFinite(ms) || ms < 0) return "刚刚";
+        const sec = Math.floor(ms / 1000);
+        if (sec < 60) return sec + "s";
+        const min = Math.floor(sec / 60);
+        if (min < 60) return min + "m " + (sec % 60) + "s";
+        const hr = Math.floor(min / 60);
+        if (hr < 24) return hr + "h " + (min % 60) + "m";
+        const d = Math.floor(hr / 24);
+        return d + "d " + (hr % 24) + "h";
+      }
+
+      function renderClients(clients) {
+        onlinePill.textContent = "在线节点: " + clients.length;
+        if (!clients.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="empty">当前暂无在线客户端，请在远程主机运行 <code>rmcp-agent</code> 连接此服务端。</td></tr>';
+          return;
+        }
+        tbody.innerHTML = clients.map(function (c) {
+          const nameBadge = c.has_custom_name
+            ? "<strong>" + escapeHtml(c.display_name) + "</strong>"
+            : '<span class="badge masked">' + escapeHtml(c.display_name) + "</span>";
+          const roBadge = c.readonly ? ' <span class="badge ro">RO</span>' : "";
+
+          const shells = (c.shells || []).map(function (sh) {
+            const cls = sh === c.default_shell ? "badge default-shell" : "badge";
+            return '<span class="' + cls + '">' + escapeHtml(sh) + (sh === c.default_shell ? "*" : "") + "</span>";
+          }).join("") || '<span class="muted">-</span>';
+
+          const caps = (c.capabilities || []).map(function (cap) {
+            return '<span class="badge">' + escapeHtml(cap) + "</span>";
+          }).join("");
+
+          return "<tr>" +
+            "<td>" + nameBadge + roBadge + "</td>" +
+            '<td class="mono">' + escapeHtml(c.username) + "</td>" +
+            '<td class="mono">' + escapeHtml(c.os + "/" + c.arch) + "</td>" +
+            "<td>" + shells + "</td>" +
+            "<td>" + caps + ' <span class="muted">(' + escapeHtml(c.tool_count) + " tools)</span></td>" +
+            '<td class="mono">' + escapeHtml(c.active_sessions) + "</td>" +
+            '<td class="mono">' + escapeHtml(formatDuration(c.connected_at)) + "</td>" +
+            "</tr>";
+        }).join("");
+      }
+
+      function getCurrentSnippet() {
+        const uuid = (localUuidInput.value || "").trim() || "<YOUR_UUID>";
+        const base = serverUrl.replace(/\/+$/, "");
+
+        if (activeTab === "http-header") {
+          return JSON.stringify({
+            mcpServers: {
+              "remote-console": {
+                type: "streamable-http",
+                url: base + "/mcp",
+                headers: {
+                  Authorization: "Bearer " + uuid
+                }
+              }
+            }
+          }, null, 2);
+        }
+
+        if (activeTab === "http-path") {
+          return JSON.stringify({
+            mcpServers: {
+              "remote-console": {
+                type: "streamable-http",
+                url: base + "/mcp/" + uuid
+              }
+            }
+          }, null, 2);
+        }
+
+        if (activeTab === "sse-path") {
+          return JSON.stringify({
+            mcpServers: {
+              "remote-console": {
+                type: "sse",
+                url: base + "/sse/" + uuid
+              }
+            }
+          }, null, 2);
+        }
+
+        return [
+          "# Windows PowerShell / WinServer 快速启动：",
+          ".\\rmcp-agent.exe -server " + base + " -user admin -name WinServer-Prod",
+          "",
+          "# Linux / macOS 快速启动：",
+          "./rmcp-agent -server " + base + " -user ops -name Linux-Node",
+          "",
+          "# 或在 rmcp-agent 同目录放置 rmcp-agent.toml（启动自动加载）：",
+          'server = "' + base + '"',
+          'user = "admin"',
+          'name = "WinServer-Prod"',
+          'caps = ["sysinfo", "shell", "session", "fs"]',
+          "# readonly = false",
+          '# shells = ["pwsh", "powershell", "gitbash", "cmd"]'
+        ].join("\n");
+      }
+
+      function renderSnippet() {
+        configCode.textContent = getCurrentSnippet();
+      }
+
+      async function fetchClients() {
+        try {
+          const resp = await fetch("/api/clients", { cache: "no-store" });
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          const data = await resp.json();
+          if (data.server_url) {
+            serverUrl = data.server_url;
+            serverUrlLabel.textContent = "服务端地址: " + serverUrl;
+          }
+          if (data.server_version) {
+            footerInfo.textContent = "remote-mcp-hub v" + data.server_version;
+          }
+          renderClients(data.clients || []);
+          renderSnippet();
+          lastUpdated.textContent = "更新于 " + new Date().toLocaleTimeString();
+        } catch (err) {
+          lastUpdated.textContent = "刷新失败: " + err.message;
+        }
+      }
+
+      function resetTimer() {
+        if (timerId) clearInterval(timerId);
+        if (autoRefresh) {
+          timerId = setInterval(fetchClients, 5000);
+        }
+      }
+
+      document.getElementById("refresh-btn").addEventListener("click", fetchClients);
+      document.getElementById("toggle-auto").addEventListener("click", function (e) {
+        autoRefresh = !autoRefresh;
+        e.target.classList.toggle("active", autoRefresh);
+        e.target.textContent = "自动刷新: " + (autoRefresh ? "开 (5s)" : "关");
+        resetTimer();
+      });
+
+      document.getElementById("config-tabs").addEventListener("click", function (e) {
+        const btn = e.target.closest("button[data-tab]");
+        if (!btn) return;
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll("#config-tabs button").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        renderSnippet();
+      });
+
+      localUuidInput.addEventListener("input", renderSnippet);
+      document.getElementById("clear-uuid").addEventListener("click", function () {
+        localUuidInput.value = "";
+        renderSnippet();
+      });
+
+      document.getElementById("copy-btn").addEventListener("click", async function (e) {
+        const btn = e.target;
+        try {
+          await navigator.clipboard.writeText(getCurrentSnippet());
+          btn.textContent = "已复制";
+          setTimeout(function () { btn.textContent = "复制"; }, 1500);
+        } catch (_) {
+          btn.textContent = "复制失败";
+          setTimeout(function () { btn.textContent = "复制"; }, 1500);
+        }
+      });
+
+      renderSnippet();
+      fetchClients();
+      resetTimer();
+    })();
+  </script>
+</body>
+</html>
