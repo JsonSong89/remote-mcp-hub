@@ -149,6 +149,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: rmcp-*
           merge-multiple: true
 
       - name: Create GitHub Release
