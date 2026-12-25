@@ -4,12 +4,14 @@
 *.dll
 *.so
 *.dylib
-rmcp-agent
-rmcp-server
+/rmcp-agent
+/rmcp-server
 
 # Local config files that may contain secrets or UUIDs
 rmcp-agent.toml
 *.local.toml
+deploy/rmcp-server.env
+.env
 
 # Go test & coverage
 *.test

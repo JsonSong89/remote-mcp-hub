@@ -322,7 +322,6 @@
       <div class="tabs" id="config-tabs">
         <button type="button" class="active" data-tab="http-header">Streamable HTTP（Header 认证 · 推荐）</button>
         <button type="button" data-tab="http-path">Streamable HTTP（路径认证）</button>
-        <button type="button" data-tab="sse-path">Legacy SSE（路径认证）</button>
         <button type="button" data-tab="agent-start">客户端启动示例（CLI / TOML）</button>
       </div>
 
@@ -429,17 +428,6 @@
               "remote-console": {
                 type: "streamable-http",
                 url: base + "/mcp/" + uuid
-              }
-            }
-          }, null, 2);
-        }
-
-        if (activeTab === "sse-path") {
-          return JSON.stringify({
-            mcpServers: {
-              "remote-console": {
-                type: "sse",
-                url: base + "/sse/" + uuid
               }
             }
           }, null, 2);

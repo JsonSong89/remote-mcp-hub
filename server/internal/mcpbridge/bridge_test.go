@@ -115,7 +115,7 @@ func startMockAgent(t *testing.T, wsURL, uuid, name string) (cancel func(), call
 	}, count
 }
 
-func TestEndToEndStreamableHTTPAndLegacySSE(t *testing.T) {
+func TestEndToEndStreamableHTTP(t *testing.T) {
 	h := hub.New(hub.Options{MaxClients: 10, CallTimeout: 10 * time.Second}, mcpbridge.BuildAgentMCPServer)
 	defer h.CloseAll()
 
@@ -209,63 +209,23 @@ func TestEndToEndStreamableHTTPAndLegacySSE(t *testing.T) {
 		}
 	})
 
-	// 4. Legacy SSE via Path (/sse/{uuid})
-	t.Run("LegacySSE_Path", func(t *testing.T) {
-		c := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0"}, nil)
-		sess, err := c.Connect(ctx, &mcp.SSEClientTransport{
-			Endpoint: ts.URL + "/sse/" + uuid,
-		}, nil)
+	// 4. Legacy SSE endpoints (2024-11-05) are no longer exposed.
+	for _, path := range []string{"/sse", "/sse/" + uuid} {
+		resp, err := http.Get(ts.URL + path)
 		if err != nil {
-			t.Fatalf("connect legacy SSE path failed: %v", err)
+			t.Fatalf("GET %s failed: %v", path, err)
 		}
-		defer sess.Close()
-
-		res, err := sess.CallTool(ctx, &mcp.CallToolParams{
-			Name:      "echo_shell",
-			Arguments: map[string]any{"shell": "pwsh", "msg": "hello-sse"},
-		})
-		if err != nil || res.IsError {
-			t.Fatalf("CallTool SSE failed: res=%+v err=%v", res, err)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404 for removed legacy endpoint %s, got %d", path, resp.StatusCode)
 		}
-		txt := res.Content[0].(*mcp.TextContent).Text
-		if txt != "ran[pwsh]: hello-sse" {
-			t.Fatalf("unexpected SSE tool output: %q", txt)
-		}
-	})
-
-	// 5. Legacy SSE via Bearer Header (/sse)
-	t.Run("LegacySSE_Bearer", func(t *testing.T) {
-		c := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0"}, nil)
-		httpClient := &http.Client{
-			Transport: &bearerRoundTripper{token: uuid, base: http.DefaultTransport},
-		}
-		sess, err := c.Connect(ctx, &mcp.SSEClientTransport{
-			Endpoint:   ts.URL + "/sse",
-			HTTPClient: httpClient,
-		}, nil)
-		if err != nil {
-			t.Fatalf("connect legacy SSE bearer failed: %v", err)
-		}
-		defer sess.Close()
-
-		res, err := sess.CallTool(ctx, &mcp.CallToolParams{
-			Name:      "echo_shell",
-			Arguments: map[string]any{"shell": "gitbash", "msg": "hello-sse-bearer"},
-		})
-		if err != nil || res.IsError {
-			t.Fatalf("CallTool SSE bearer failed: res=%+v err=%v", res, err)
-		}
-		txt := res.Content[0].(*mcp.TextContent).Text
-		if txt != "ran[gitbash]: hello-sse-bearer" {
-			t.Fatalf("unexpected SSE bearer output: %q", txt)
-		}
-	})
-
-	if calls.Load() != 4 {
-		t.Fatalf("expected exactly 4 tool invocations, got %d", calls.Load())
 	}
 
-	// 6. Disconnect agent -> UUID must immediately return 401
+	if calls.Load() != 2 {
+		t.Fatalf("expected exactly 2 tool invocations, got %d", calls.Load())
+	}
+
+	// 5. Disconnect agent -> UUID must immediately return 401
 	stopAgent()
 	deadline := time.Now().Add(3 * time.Second)
 	for h.Count() > 0 && time.Now().Before(deadline) {

@@ -1,0 +1,9 @@
+.git
+.github
+.idea
+.vscode
+dist
+agent
+deploy
+*.exe
+*.md

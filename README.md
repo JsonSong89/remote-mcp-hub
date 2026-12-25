@@ -16,9 +16,9 @@
   - `shell`：`exec_command`（PowerShell 采用 UTF-16LE `-EncodedCommand` + UTF-8 强制输出；老旧中文 Windows 自动回退 `CP_ACP` 解码；Windows Job Object / Unix PGID 超时清理完整进程树）
   - `session`：`shell_start` / `shell_exec` / `shell_list` / `shell_close`（纯 stdin/stdout/stderr 管道 + 双通道随机哨兵帧同步，**无需 ConPTY**，完整兼容老旧 WinServer）
   - `fs`：`read_file` / `write_file` / `edit_file` / `list_dir` / `grep_files`（纯 Go 实现，支持 `--root` 沙箱约束）
-- **MCP 双协议支持**：
-  - **Streamable HTTP（2025-03-26）**：`/mcp`（`Authorization: Bearer <uuid>`）与 `/mcp/{uuid}`
-  - **Legacy SSE（2024-11-05）**：`/sse`（`Authorization: Bearer <uuid>`）与 `/sse/{uuid}`
+- **MCP Streamable HTTP（2025-03-26）**：
+  - `/mcp`（`Authorization: Bearer <uuid>`）与 `/mcp/{uuid}`
+  - 不再提供 Legacy SSE（2024-11-05）端点
 - **公网安全与零 UUID 泄露**：
   - Web 仪表盘与 `/api/clients` **永不展示或下发完整 UUID**；指定 `-name` 时展示自定义名称，否则仅展示 `****<UUID后4位>`；完整 UUID 仅在远程客户端终端可见。
   - 服务端内存以 `SHA-256(UUID)` 索引，内置每 IP 认证失败限流（`429`）、同进程 `instance_id` 断线重连无缝接管 + 第三方劫持拒绝、可选接入密钥 `-secret`。
@@ -45,7 +45,31 @@
 .\build.ps1 -LegacyWin
 ```
 
-### 2. 启动服务端（公网服务器）
+### 2. 部署服务端（公网服务器）
+
+#### 方式 A：Docker Compose（推荐）
+
+GitHub Container Registry 镜像：`ghcr.io/jsonsong89/remote-mcp-hub/server:0.1.0`（同时提供 `linux/amd64` 与 `linux/arm64`）。
+
+```bash
+# 准备部署配置
+cp deploy/rmcp-server.env.example deploy/rmcp-server.env
+# 编辑 deploy/rmcp-server.env：修改 RMCP_PUBLIC_URL 与 RMCP_SECRET
+
+# 启动服务（仅监听宿主机 127.0.0.1:8080，由 Nginx 提供 HTTPS）
+docker compose up -d
+
+# 检查状态
+curl http://127.0.0.1:8080/healthz
+```
+
+`docker-compose.yml` 与配置示例见仓库根目录和 [`deploy/`](./deploy/)：
+- [`docker-compose.yml`](./docker-compose.yml)
+- [`deploy/rmcp-server.env.example`](./deploy/rmcp-server.env.example)
+- [`deploy/nginx.conf`](./deploy/nginx.conf)
+- [`deploy/README.md`](./deploy/README.md)
+
+#### 方式 B：直接运行二进制
 
 ```bash
 ./rmcp-server \
@@ -101,41 +125,45 @@
 }
 ```
 
-**Legacy SSE（路径认证）：**
-```json
-{
-  "mcpServers": {
-    "remote-console": {
-      "type": "sse",
-      "url": "https://mcp.example.com/sse/<CLIENT_TERMINAL_UUID>"
-    }
-  }
-}
-```
-
 ---
 
 ## 反向代理配置要点（Nginx）
 
-若将 `rmcp-server` 部署在 Nginx 后方，需同时开启 WebSocket 升级并关闭 SSE 缓冲（同时服务端传入 `-trust-proxy`）：
+完整示例见 [`deploy/nginx.conf`](./deploy/nginx.conf)。若将 `rmcp-server` 部署在 Nginx 后方，需同时开启 WebSocket 升级并关闭缓冲（同时服务端传入 `-trust-proxy` 或设置 `RMCP_TRUST_PROXY=true`）：
 
 ```nginx
-location / {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
 
-    # WebSocket (/ws/agent)
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name mcp.example.com;
 
-    # SSE (/sse, /mcp) 禁缓冲与长连接超时
-    proxy_buffering off;
-    proxy_cache off;
-    proxy_read_timeout 3600s;
-    proxy_send_timeout 3600s;
+    ssl_certificate     /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # WebSocket (/ws/agent)
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # Streamable HTTP (/mcp) 流式响应禁缓冲与长连接超时
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
 }
 ```
 
@@ -147,6 +175,10 @@ location / {
 remote-mcp-hub/
 ├── go.work                    # Go 1.27 Workspace
 ├── build.ps1                  # 本机 / 全平台交叉编译 / Go 1.20 遗留 WinServer 构建脚本
+├── Dockerfile                 # rmcp-server 多阶段构建镜像
+├── docker-compose.yml         # Docker Compose 部署示例
+├── deploy/                    # 部署配置示例（env / nginx / README）
+├── .github/workflows/         # GitHub Actions：测试、二进制构建、GHCR 镜像发布、Release
 ├── rmcp-agent.example.toml    # 客户端同级 TOML 配置模板
 ├── protocol/                  # Go 1.20，零外部依赖，共享 WebSocket 帧与校验逻辑
 ├── agent/                     # Go 1.20，客户端（环境探测、多 Shell 执行、持久化会话、FS 工具、TOML 配置、幂等去重）

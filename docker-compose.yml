@@ -1,0 +1,26 @@
+services:
+  rmcp-server:
+    image: ghcr.io/jsonsong89/remote-mcp-hub/server:${RMCP_VERSION:-0.1.0}
+    # 如需本地从源码构建，取消下面三行注释：
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile
+    container_name: rmcp-server
+    restart: unless-stopped
+    env_file:
+      - ./deploy/rmcp-server.env
+    ports:
+      # 仅监听本机回环地址，由宿主机 Nginx 反向代理并终止 TLS。
+      # 如直接对外暴露，可改为 "8080:8080"（建议同时配置 TLS 或前置防火墙）。
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
